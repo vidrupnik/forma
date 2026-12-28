@@ -241,7 +241,7 @@ function push(keepalive){
 }
 function pull(){
   if(!REMOTE) return;
-  api("forma?select=id,data").then(function(r){return r.json()}).then(function(rows){
+  api("forma?select=id,data&id=not.like.vrh.*").then(function(r){return r.json()}).then(function(rows){
     var before=JSON.stringify([S,draft]), ws={}, prof=null, dr=null;
     rows.forEach(function(r){var id=r.id; if(IS_B){if(id.indexOf(PFX)!==0)return; id=id.slice(PFX.length)} else if(id.indexOf("b.")===0) return; r={id:id,data:r.data}; if(r.id==="profile")prof=r.data; else if(r.id==="draft")dr=r.data; else if(r.id.indexOf("w-")===0)ws[r.id]=r.data});
     if(prof&&!dirty.profile&&(prof._t||0)>=(S.profile._t||0)) S.profile=Object.assign(emptyProfile(),prof);
