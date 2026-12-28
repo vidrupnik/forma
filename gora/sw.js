@@ -1,5 +1,5 @@
-const C='vrh-v3',P='vrh-slike';
-const CORE=['./','index.html','style.css','app.js','art.js','stickers.js','seed.js','config.js','manifest.json','icon.svg','icon-192.png','fonts/fredoka-latin-wght-normal.woff2','fonts/fredoka-latin-ext-wght-normal.woff2','fonts/geologica-latin-wght-normal.woff2','fonts/geologica-latin-ext-wght-normal.woff2'];
+const C='vrh-v4',P='vrh-slike';
+const CORE=['./','index.html','style.css','app.js','art.js','stickers.js','seed.js','config.js','manifest.json','icon.svg','icon-192.png','fonts/geologica-latin-wght-normal.woff2','fonts/geologica-latin-ext-wght-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('vrh-')&&x!==C&&x!==P).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
