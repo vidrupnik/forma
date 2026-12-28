@@ -85,7 +85,6 @@ function checked(h,day){var c=DB['c-'+h+'-'+day];return !!(c&&!c.del)}
 function toggleHabit(h,day){var id='c-'+h+'-'+day;if(checked(h,day))del(id);else put({id:id,t:'check',h:h,day:day})}
 function dayDone(day){return all('habit').filter(function(h){return checked(h.id,day)}).length}
 function streak(){var d=new Date(),n=0;if(!dayDone(ymd(d)))d=addD(d,-1);while(dayDone(ymd(d))){n++;d=addD(d,-1)}return n}
-function tod(){var o=localStorage.getItem('vrh-tod');if(o&&o!=='auto')return o;var h=new Date().getHours();return h<6?'noc':h<10?'jutro':h<17?'dan':h<20?'vecer':'noc'}
 
 /* ---------- pogledi ---------- */
 var view='danes', calM=new Date(), calSel=ymd();
@@ -104,19 +103,21 @@ V.danes=function(){
   var habits=all('habit'),days7=[];for(var i=6;i>=0;i--)days7.push(ymd(addD(now,-i)));
   var doneMs=all('goal').concat(all('project')).reduce(function(s,x){return s+(x.steps||[]).filter(function(a){return a.d}).length},0);
   var focus=all('project').filter(function(x){return x.status==='aktivno'});
-  return '<div class="hero"><div class="art">'+ART.hero(tod(),p)+'</div><div class="top"><div class="date">'+DNI[now.getDay()]+', '+now.getDate()+'. '+MES[now.getMonth()]+' '+now.getFullYear()+'</div><h1>'+hello+', '+esc((DB.me&&DB.me.name)||'šef')+'</h1></div>'+
-  '<div class="alt glass"><b>'+m.toLocaleString('sl')+' m</b><span>'+(next?'še '+(next[1]-m).toLocaleString('sl')+' m do '+next[0]:'Na vrhu si.')+'</span></div></div>'+
-  '<div class="stats"><div class="card stat"><b>'+streak()+'</b><span>dni zapored</span></div><div class="card stat"><b>'+dayDone(today)+'/'+habits.length+'</b><span>navade danes</span></div><div class="card stat"><b>'+doneMs+'</b><span>opravljenih korakov</span></div></div>'+
-  '<div class="card" style="margin-bottom:14px"><div class="head"><h2>Navade</h2><button class="ghost small" data-a="habits">Uredi</button></div><div class="habits">'+
-  habits.map(function(hb){var d=checked(hb.id,today);return '<button class="habit'+(d?' done':'')+'" data-a="habit" data-id="'+hb.id+'" aria-pressed="'+d+'"><b>'+esc(hb.title)+'</b><span class="row" style="justify-content:space-between"><span class="dots">'+days7.map(function(x){return '<i class="'+(checked(hb.id,x)?'f':'')+'"></i>'}).join('')+'</span><span>'+(d?'✓':'')+'</span></span></button>'}).join('')+'</div></div>'+
-  '<div class="grid two"><div class="card"><div class="head"><h2>Plan za danes</h2></div>'+(tasks.length?tasks.map(function(t){return taskRow(t,1)}).join(''):'<p class="mut">Še nič. Zapiši 1–3 stvari, ki jih danes narediš.</p>')+addForm('task','Kaj boš naredil?','data-day="'+today+'"')+'</div>'+
-  '<div class="card"><div class="head"><h2>V delu</h2><button class="ghost small" data-a="go" data-id="projekti">Vsi</button></div>'+(focus.length?focus.map(function(x){var n=(x.steps||[]).find(function(a){return !a.d});return '<button class="task" style="width:100%;text-align:left;display:block" data-a="open" data-id="'+x.id+'"><div class="row"><b class="grow">'+esc(x.title)+'</b><span class="mut small">'+Math.round(prog(x)*100)+'%</span></div>'+(n?'<div class="mut small" style="margin:3px 0 7px">Naslednje: '+esc(n.x)+'</div>':'')+bar(prog(x))+'</button>'}).join(''):'<p class="mut">Noben projekt ni označen kot aktiven.</p>')+'</div></div>';
+  var at=function(v){return (v/2864*100).toFixed(1)+'%'};
+  return '<div class="hero">'+ART.img('hero',1800,'Triglav v večerni svetlobi')+'<div class="shade"></div><div class="hi"><p>'+DNI[now.getDay()]+', '+now.getDate()+'. '+MES[now.getMonth()]+'</p><h1>'+hello+', '+esc((DB.me&&DB.me.name)||'šef')+'</h1></div>'+
+  '<div class="alt"><b>'+m+'<small>m</small></b><span>'+(next?'še '+(next[1]-m)+' m do '+next[0]:'Na vrhu si.')+'</span></div></div>'+
+  '<div class="ruler" role="img" aria-label="Višina '+m+' od 2864 metrov"><div class="l"></div><div class="f" style="width:'+at(m)+'"></div><i style="left:'+at(1015)+'"></i><i style="left:'+at(2515)+'"></i><span style="left:'+at(1015)+';translate:-50%">Vrata 1015</span><span style="left:'+at(2515)+';translate:-70%">Kredarica 2515</span><span class="top" style="right:0">Triglav 2864</span><div class="mark" style="left:clamp(13px,'+at(m)+',100% - 13px)"></div></div>'+
+  '<div class="stats"><div><b>'+streak()+'</b><span>dni zapored</span></div><div><b>'+dayDone(today)+'/'+habits.length+'</b><span>navade danes</span></div><div><b>'+doneMs+'</b><span>korakov za tabo</span></div></div>'+
+  '<div class="grid two"><div class="grid"><section class="sec"><div class="head"><h2>Navade</h2><button class="small mut" data-a="habits">Uredi</button></div>'+
+  habits.map(function(hb){var d=checked(hb.id,today);return '<button class="line habit'+(d?' on':'')+'" data-a="habit" data-id="'+hb.id+'" aria-pressed="'+d+'"><span class="ring"></span><b class="grow">'+esc(hb.title)+'</b><span class="dots">'+days7.map(function(x){return '<i class="'+(checked(hb.id,x)?'f':'')+'"></i>'}).join('')+'</span></button>'}).join('')+'</section>'+
+  '<section class="sec"><h2>Plan za danes</h2>'+(tasks.length?tasks.map(function(t){return taskRow(t,1)}).join(''):'<p class="mut" style="margin-top:8px">Še nič. Zapiši 1 do 3 stvari, ki jih danes narediš.</p>')+addForm('task','Kaj boš naredil?','data-day="'+today+'"')+'</section></div>'+
+  '<section class="sec"><div class="head"><h2>V delu</h2><button class="small mut" data-a="go" data-id="projekti">Vsi projekti</button></div>'+(focus.length?focus.map(function(x){var n=(x.steps||[]).find(function(a){return !a.d});return '<button class="focus" data-a="open" data-id="'+x.id+'">'+ART.img(x.art,200)+'<span class="grow"><h3>'+esc(x.title)+'</h3>'+(n?'<span class="mut small" style="display:block;margin:3px 0 8px">Naslednje: '+esc(n.x)+'</span>':'')+'<span class="bar" style="display:block"><i style="width:'+prog(x)*100+'%"></i></span></span></button>'}).join(''):'<p class="mut">Noben projekt ni aktiven.</p>')+'</section></div>';
 };
 var STATUS={aktivno:'Aktivno',ideja:'Ideja',pavza:'Na pavzi',koncano:'Končano'};
-function card(x,kind){return '<div class="card pcard" role="button" tabindex="0" data-a="open" data-id="'+x.id+'"><div class="art">'+ART.tile(x.art||'noc')+'</div><div class="in"><span class="tag">'+(kind==='project'?STATUS[x.status||'aktivno']:esc(x.when||'Cilj'))+'</span><h3>'+esc(x.title)+'</h3>'+(x.desc?'<p class="mut small">'+esc(x.desc)+'</p>':'')+'<div class="row"><div class="grow">'+bar(prog(x))+'</div><span class="small mut">'+Math.round(prog(x)*100)+'%</span></div></div></div>'}
+function card(x,kind){return '<article class="item" tabindex="0" data-a="open" data-id="'+x.id+'">'+ART.img(x.art,1200)+'<h3>'+esc(x.title)+'</h3><div class="meta"><span>'+(kind==='project'?STATUS[x.status||'aktivno']:esc(x.when||'Cilj'))+'</span><span>'+Math.round(prog(x)*100)+' %</span></div><div class="bar"><i style="width:'+prog(x)*100+'%"></i></div>'+(x.desc?'<p class="mut small" style="margin-top:8px">'+esc(x.desc)+'</p>':'')+'</article>'}
 V.projekti=function(){var order={aktivno:0,ideja:1,pavza:2,koncano:3};var a=all('project').sort(function(x,y){return order[x.status||'aktivno']-order[y.status||'aktivno']});
-  return '<div class="page-h"><h1>Projekti</h1><button class="btn" data-a="new" data-id="project">Nov projekt</button></div><div class="grid two three">'+a.map(function(x){return card(x,'project')}).join('')+'</div>'};
-V.cilji=function(){return '<div class="page-h"><div><h1>Cilji</h1><p class="mut">Vsak odkljukan korak te dvigne proti vrhu.</p></div><button class="btn" data-a="new" data-id="goal">Nov cilj</button></div><div class="grid two three">'+all('goal').map(function(x){return card(x,'goal')}).join('')+'</div>'};
+  return '<div class="page-h"><h1>Projekti</h1><button class="btn" data-a="new" data-id="project">Nov projekt</button></div><div class="list">'+a.map(function(x){return card(x,'project')}).join('')+'</div>'};
+V.cilji=function(){return '<div class="page-h"><div><h1>Cilji</h1><p class="mut">Vsak odkljukan korak te dvigne proti vrhu.</p></div><button class="btn" data-a="new" data-id="goal">Nov cilj</button></div><div class="list">'+all('goal').map(function(x){return card(x,'goal')}).join('')+'</div>'};
 V.koledar=function(){
   var y=calM.getFullYear(),m=calM.getMonth(),first=new Date(y,m,1),start=addD(first,-((first.getDay()+6)%7)),cells='';
   var weeks=Math.ceil((((first.getDay()+6)%7)+new Date(y,m+1,0).getDate())/7),tasks=all('task');
@@ -124,25 +125,24 @@ V.koledar=function(){
     cells+='<button class="day'+(d.getMonth()!==m?' off':'')+(k===ymd()?' today':'')+(k===calSel?' sel':'')+'" data-a="day" data-id="'+k+'"><b class="small">'+d.getDate()+'</b>'+t.slice(0,3).map(function(x){return '<em>'+esc(x.title)+'</em>'}).join('')+'<span class="hd">'+Array(hd+1).join('<i></i>')+'</span></button>'}
   var sel=tasks.filter(function(x){return x.day===calSel}),sd=new Date(calSel+'T12:00');
   return '<div class="page-h"><h1>'+MES[m][0].toUpperCase()+MES[m].slice(1)+' '+y+'</h1><div class="row noprint"><button class="ghost" data-a="month" data-id="-1" aria-label="Prejšnji mesec">‹</button><button class="ghost" data-a="month" data-id="0">Danes</button><button class="ghost" data-a="month" data-id="1" aria-label="Naslednji mesec">›</button><button class="ghost" data-a="print">Natisni</button></div></div>'+
-  '<div class="card" style="padding:10px;margin-bottom:14px"><div class="cal">'+['Pon','Tor','Sre','Čet','Pet','Sob','Ned'].map(function(x){return '<div class="dn">'+x+'</div>'}).join('')+cells+'</div></div>'+
-  '<div class="card noprint"><h2>'+DNI[sd.getDay()]+', '+sd.getDate()+'. '+MES[sd.getMonth()]+'</h2>'+sel.map(function(t){return taskRow(t)}).join('')+addForm('task','Dodaj v ta dan','data-day="'+calSel+'"')+'</div>';
+  '<div style="margin-bottom:28px"><div class="cal">'+['Pon','Tor','Sre','Čet','Pet','Sob','Ned'].map(function(x){return '<div class="dn">'+x+'</div>'}).join('')+cells+'</div></div>'+
+  '<div class="sec noprint"><h2>'+DNI[sd.getDay()]+', '+sd.getDate()+'. '+MES[sd.getMonth()]+'</h2>'+sel.map(function(t){return taskRow(t)}).join('')+addForm('task','Dodaj v ta dan','data-day="'+calSel+'"')+'</div>';
 };
 V.board=function(){
   return '<div class="page-h"><div><h1>Vision board</h1><p class="mut">Klikni sliko, da jo zamenjaš s svojo ali spremeniš napis.</p></div><div class="row wrap"><button class="btn" data-a="pin-new">Dodaj sliko</button><button class="ghost" data-a="poster" data-id="a3">Plakat A3</button><button class="ghost" data-a="poster" data-id="phone">Ozadje za iPhone</button><button class="ghost" data-a="poster" data-id="pc">Ozadje za PC</button></div></div><div class="board">'+
-  all('pin').map(function(v){return '<button class="pin" data-a="pin" data-id="'+v.id+'">'+(v.photo?'<img alt="'+esc(v.title)+'" data-photo="'+v.photo+'">':ART.tile(v.art||'noc'))+(v.title?'<span>'+esc(v.title)+'</span>':'')+'</button>'}).join('')+'</div>';
+  all('pin').map(function(v){return '<button class="pin" data-a="pin" data-id="'+v.id+'">'+(v.photo?'<img alt="'+esc(v.title)+'" data-photo="'+v.photo+'">':ART.img(v.art,900,esc(v.title)))+(v.title?'<span>'+esc(v.title)+'</span>':'')+'</button>'}).join('')+'</div>';
 };
 V.vec=function(){
   var start=addD(new Date(2027,0,1),-((new Date(2027,0,1).getDay()+6)%7)),heat='',n=all('habit').length||1;
   for(var i=0;i<371;i++){var k=ymd(addD(start,i)),f=dayDone(k)/n;heat+='<i title="'+k+'" style="'+(f?'background:var(--cu);opacity:'+(.35+.65*f):(k===ymd()?'outline:1px solid var(--cu)':''))+'"></i>'}
-  var t=localStorage.getItem('vrh-tod')||'auto';
-  return '<div class="page-h"><h1>Več</h1></div><div class="grid"><div class="card"><h2 style="margin-bottom:12px">Leto 2027</h2><div class="heat">'+heat+'</div><p class="mut small">Vsak kvadratek je en dan. Močnejša barva pomeni več odkljukanih navad.</p></div>'+
-  '<div class="grid two"><div class="card"><h3>Videz gore</h3><label class="mut small" for="tod">Nebo</label><select id="tod">'+[['auto','Po uri dneva'],['jutro','Jutro'],['dan','Dan'],['vecer','Večer'],['noc','Noč']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===t?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select><form class="add" data-f="name"><input name="v" value="'+esc((DB.me&&DB.me.name)||'')+'" placeholder="Tvoje ime" required><button class="ghost">Shrani</button></form></div>'+
-  '<div class="card"><h3>Podatki</h3><p class="mut small sync" style="margin:6px 0 12px">'+esc(syncText)+'</p><div class="row wrap"><button class="ghost" data-a="sync">Uskladi zdaj</button><button class="ghost" data-a="export">Varnostna kopija</button><label class="ghost" style="cursor:pointer">Uvozi<input type="file" accept=".json" id="imp" hidden></label><button class="ghost danger" data-a="logout">Odjava</button></div></div></div>'+
-  '<div class="card"><h3>Na telefon in računalnik</h3><p class="mut">iPhone (Safari): Deli, nato Dodaj na začetni zaslon.<br>Windows (Edge ali Chrome): ikona za namestitev desno v naslovni vrstici.<br>Na vsaki napravi vpiši isto kodo.</p></div></div>';
+  return '<div class="page-h"><h1>Več</h1></div><div class="grid"><section class="sec"><h2>Leto 2027</h2><div class="heat">'+heat+'</div><p class="mut small">Vsak kvadratek je en dan. Rdeč pomeni odkljukane navade.</p></section>'+
+  '<div class="grid two"><section class="sec"><h3>Ime</h3><form class="add" data-f="name"><input name="v" value="'+esc((DB.me&&DB.me.name)||'')+'" placeholder="Tvoje ime" required><button class="ghost">Shrani</button></form></section>'+
+  '<section class="sec"><h3>Podatki</h3><p class="mut small sync" style="margin:6px 0 12px">'+esc(syncText)+'</p><div class="row wrap"><button class="ghost" data-a="sync">Uskladi zdaj</button><button class="ghost" data-a="export">Varnostna kopija</button><label class="ghost" style="cursor:pointer">Uvozi<input type="file" accept=".json" id="imp" hidden></label><button class="ghost danger" data-a="logout">Odjava</button></div></section></div>'+
+  '<section class="sec"><h3>Na telefon in računalnik</h3><p class="mut">iPhone (Safari): Deli, nato Dodaj na začetni zaslon.<br>Windows (Edge ali Chrome): ikona za namestitev desno v naslovni vrstici.<br>Na vsaki napravi vpiši isto kodo.</p><p class="mut small" style="margin-top:14px">Fotografije: Unsplash.</p></section></div>';
 };
 
 function render(){
-  $('#nav').innerHTML='<div class="logo">Vrh<small>2027</small></div>'+TABS.map(function(t){return '<button data-a="go" data-id="'+t[0]+'" class="'+(view===t[0]?'on':'')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+ICON[t[0]]+'</svg>'+t[1]+'</button>'}).join('')+'<div class="sync">'+esc(syncText)+'</div>';
+  $('#nav').innerHTML='<div class="logo">Vrh<br>2027</div>'+TABS.map(function(t){return '<button data-a="go" data-id="'+t[0]+'" class="'+(view===t[0]?'on':'')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+ICON[t[0]]+'</svg>'+t[1]+'</button>'}).join('')+'<div class="sync">'+esc(syncText)+'</div>';
   $('#main').innerHTML=V[view]();
   document.querySelectorAll('img[data-photo]').forEach(function(img){photo(img.dataset.photo).then(function(u){if(u)img.src=u;else img.style.minHeight='180px'})});
 }
@@ -154,7 +154,7 @@ function openItem(id){
   dlg.innerHTML='<div class="head"><h2>'+(isP?'Projekt':'Cilj')+'</h2><button class="x" data-a="close" aria-label="Zapri">×</button></div>'+
   '<label>Ime</label><input data-k="title" value="'+esc(x.title)+'"><label>Opis</label><textarea data-k="desc">'+esc(x.desc)+'</textarea>'+
   '<div class="row">'+(isP?'<div class="grow"><label>Stanje</label><select data-k="status">'+Object.keys(STATUS).map(function(s){return '<option value="'+s+'"'+(s===(x.status||'aktivno')?' selected':'')+'>'+STATUS[s]+'</option>'}).join('')+'</select></div>':'<div class="grow"><label>Do kdaj</label><input data-k="when" value="'+esc(x.when)+'"></div>')+
-  '<div class="grow"><label>Slika</label><select data-k="art">'+ART.kinds.map(function(k){return '<option'+(k===x.art?' selected':'')+'>'+k+'</option>'}).join('')+'</select></div></div>'+
+  '<div class="grow"><label>Slika</label><select data-k="art">'+ART.kinds.map(function(k){return '<option value="'+k+'"'+(k===x.art?' selected':'')+'>'+ART.names[k]+'</option>'}).join('')+'</select></div></div>'+
   '<label>Koraki · '+Math.round(prog(x)*100)+'%</label>'+bar(prog(x))+(x.steps||[]).map(function(s,i){return '<div class="task"><button class="chk'+(s.d?' on':'')+'" data-a="step" data-id="'+id+'" data-i="'+i+'" aria-label="Opravljeno">'+(s.d?'✓':'')+'</button><div class="grow'+(s.d?' done':'')+'">'+esc(s.x)+'</div><button class="x" data-a="step-del" data-id="'+id+'" data-i="'+i+'" aria-label="Izbriši korak">×</button></div>'}).join('')+addForm('step','Nov korak','data-id="'+id+'"')+
   '<label>Dnevnik napredka</label>'+addForm('log','Kaj si naredil?','data-id="'+id+'"')+(x.log||[]).map(function(l){return '<div class="task"><span class="mut small">'+(+l.day.slice(8))+'. '+(+l.day.slice(5,7))+'.</span><div class="grow">'+esc(l.x)+'</div></div>'}).join('')+
   '<div style="margin-top:18px"><button class="ghost danger" data-a="remove" data-id="'+id+'">Izbriši</button></div>';
@@ -166,31 +166,34 @@ function habitsDlg(){
 }
 function pinDlg(id){
   var v=id?DB[id]:null;
-  dlg.innerHTML='<div class="head"><h2>'+(v?'Uredi sliko':'Nova slika')+'</h2><button class="x" data-a="close" aria-label="Zapri">×</button></div><form data-f="pin" data-id="'+(id||'')+'"><label>Napis (lahko prazen)</label><input name="title" value="'+esc(v&&v.title)+'"><label>Tvoja fotografija</label><input type="file" name="file" accept="image/*"><label>Ali ilustracija</label><select name="art"><option value="">'+(v&&v.photo?'obdrži fotografijo':'brez spremembe')+'</option>'+ART.kinds.map(function(k){return '<option>'+k+'</option>'}).join('')+'</select><div class="row" style="margin-top:18px"><button class="btn">Shrani</button>'+(v?'<button type="button" class="ghost danger" data-a="remove" data-id="'+id+'">Izbriši</button>':'')+'</div></form>';
+  dlg.innerHTML='<div class="head"><h2>'+(v?'Uredi sliko':'Nova slika')+'</h2><button class="x" data-a="close" aria-label="Zapri">×</button></div><form data-f="pin" data-id="'+(id||'')+'"><label>Napis (lahko prazen)</label><input name="title" value="'+esc(v&&v.title)+'"><label>Tvoja fotografija</label><input type="file" name="file" accept="image/*"><label>Ali pripravljena fotografija</label><select name="art"><option value="">'+(v&&v.photo?'obdrži fotografijo':'brez spremembe')+'</option>'+ART.kinds.map(function(k){return '<option value="'+k+'">'+ART.names[k]+'</option>'}).join('')+'</select><div class="row" style="margin-top:18px"><button class="btn">Shrani</button>'+(v?'<button type="button" class="ghost danger" data-a="remove" data-id="'+id+'">Izbriši</button>':'')+'</div></form>';
   dlg.showModal();
 }
 
 /* ---------- plakat ---------- */
-function load(src){return new Promise(function(res,rej){var i=new Image();i.onload=function(){res(i)};i.onerror=rej;i.src=src})}
 function cover(g,img,x,y,w,h){var s=Math.max(w/img.width,h/img.height),sw=w/s,sh=h/s;g.drawImage(img,(img.width-sw)/2,(img.height-sh)*.7,sw,sh,x,y,w,h)}
 async function poster(kind){
-  var S={a3:[3508,4961,3,.11,.04],phone:[1206,2622,2,.25,.09],pc:[2560,1440,5,.15,.02]}[kind],W=S[0],H=S[1],cols=S[2];
+  var S={a3:[3508,4961,4,.12,0],phone:[1206,2622,2,.27,.09],pc:[2560,1440,6,.17,0]}[kind],W=S[0],H=S[1],cols=S[2];
   var pins=all('pin');if(!pins.length){toast('Najprej dodaj slike');return}
-  toast('Pripravljam …');await document.fonts.load('500 60px Fr','Vrhčšž');
-  var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');g.fillStyle='#0b0f1a';g.fillRect(0,0,W,H);
-  var pad=Math.round(W*.025),top=Math.round(H*S[3]),bot=Math.round(H*S[4]);
-  /* toliko polj, kot jih rabimo za vse slike */
-  var rows=Math.ceil(pins.length/cols),cw=(W-pad*(cols+1))/cols,ch=(H-top-bot-pad*rows)/rows;
-  for(var i=0;i<pins.length;i++){
-    var v=pins[i],src=v.photo?await photo(v.photo):'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(ART.tile(v.art||'noc'));
-    var rowN=Math.floor(i/cols),inRow=Math.min(cols,pins.length-rowN*cols),w=(W-pad*(inRow+1))/inRow,x=pad+(i%cols)*(w+pad),y=top+rowN*(ch+pad);
-    g.save();g.beginPath();g.roundRect(x,y,w,ch,pad);g.clip();g.fillStyle='#141a29';g.fillRect(x,y,w,ch);
-    if(src){cover(g,await load(src),x,y,w,ch)}
-    if(v.title){var gr=g.createLinearGradient(0,y+ch*.55,0,y+ch);gr.addColorStop(0,'#0000');gr.addColorStop(1,'#000d');g.fillStyle=gr;g.fillRect(x,y,w,ch);var fs=Math.round(Math.min(cw*.085,ch*.12));g.fillStyle='#fff';g.font='500 '+fs+'px Fr, serif';g.fillText(v.title,x+fs*.7,y+ch-fs*.7,w-fs*1.4)}
+  toast('Pripravljam …');await document.fonts.load('800 60px Ar','Vrhčšž');
+  var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');g.fillStyle='#14211b';g.fillRect(0,0,W,H);
+  var top=Math.round(H*S[3]),bot=Math.round(H*S[4]),gap=Math.round(W*.004)+2;
+  /* vrste različnih širin, vedno zapolnijo celo površino */
+  var per={a3:2.5,phone:1.7,pc:3.5}[kind],rows=Math.max(1,Math.round(pins.length/per)),ch=(H-top-bot-gap*(rows-1))/rows,cells=[],n=0;
+  for(var r=0;r<rows;r++){
+    var cnt=Math.ceil((pins.length-n)/(rows-r)),part=pins.slice(n,n+cnt),ws=part.map(function(_,i){return [1.5,1,1.2][(i+r)%3]}),sum=ws.reduce(function(a,b){return a+b},0),x0=0;
+    part.forEach(function(v,i){var w=(W-gap*(cnt-1))*ws[i]/sum;cells.push({v:v,x:x0,y:top+r*(ch+gap),w:w,h:ch});x0+=w+gap});n+=cnt;
+  }
+  var cw=W/cols;
+  for(var q of cells){
+    var v=q.v,src=v.photo?await photo(v.photo):ART.url(v.art,1600),x=q.x,y=q.y,w=q.w,h=q.h;
+    g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#43524a';g.fillRect(x,y,w,h);
+    if(src){var im=new Image();im.crossOrigin='anonymous';im.src=src;await im.decode();cover(g,im,x,y,w,h)}
+    if(v.title){var gr=g.createLinearGradient(0,y+h*.55,0,y+h);gr.addColorStop(0,'#0000');gr.addColorStop(1,'#000c');g.fillStyle=gr;g.fillRect(x,y,w,h);var fs=Math.round(Math.min(cw*.14,ch*.14));g.fillStyle='#fff';g.textAlign='left';g.font='condensed 800 '+fs+'px Ar, sans-serif';g.fillText(v.title,x+fs*.5,y+h-fs*.5,w-fs)}
     g.restore();
   }
-  var fs2=Math.round(Math.min(W*.075,top*.34));g.textAlign='center';g.fillStyle='#eef0f6';g.font='500 '+fs2*1.5+'px Fr, serif';g.fillText('2027',W/2,kind==='phone'?top-fs2*.8:top*.68);
-  g.fillStyle='#e08a52';g.fillRect(W/2-fs2,(kind==='phone'?top-fs2*.45:top*.82),fs2*2,Math.max(4,fs2*.05));
+  var fs2=Math.round(Math.min(top*.6,W*.2));g.textAlign='center';g.fillStyle='#fbfcfa';g.font='condensed 800 '+fs2+'px Ar, sans-serif';
+  var ty=kind==='phone'?top-fs2*.3:top*.72;g.fillText('2027',W/2,ty);g.fillStyle='#d21f2b';g.fillRect(W/2-fs2*.5,ty+fs2*.1,fs2,fs2*.07);
   c.toBlob(async function(b){
     var f=new File([b],'vrh-2027-'+kind+'.png',{type:'image/png'});
     if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){
@@ -244,7 +247,6 @@ document.addEventListener('submit',async function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
-  if(t.id==='tod'){localStorage.setItem('vrh-tod',t.value);return}
   if(t.id==='imp'){var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);merge(d);persist();render();toast('Uvoženo')}catch(err){toast('Napačna datoteka')}};r.readAsText(t.files[0]);return}
   if(t.dataset.k&&dlg.open){var id=$('[data-a=remove]',dlg).dataset.id,x=DB[id];x[t.dataset.k]=t.value;put(x);render()}
 });
@@ -253,7 +255,7 @@ dlg.addEventListener('close',render);
 /* ---------- prijava ---------- */
 function lockScreen(){
   var el=$('#lock');el.hidden=false;$('#app').hidden=true;
-  el.innerHTML='<div class="bg art">'+ART.tile('vrh')+'</div><form class="glass"><h1>Vrh 2027</h1><p class="mut" style="margin:8px 0 16px">Vpiši svojo kodo. Z njo so tvoji podatki šifrirani.</p><input id="code" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="tvoja koda" required><button class="btn" style="width:100%;margin-top:12px">Odpri</button></form>';
+  el.innerHTML=ART.img('hero',1800)+'<form><h1>Vrh 2027</h1><p class="mut" style="margin:8px 0 16px">Vpiši svojo kodo. Z njo so tvoji podatki šifrirani.</p><input id="code" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="tvoja koda" required><button class="btn" style="width:100%;margin-top:12px">Odpri</button></form>';
   $('form',el).onsubmit=async function(e){
     e.preventDefault();var code=$('#code').value;if(normCode(code).length<12){toast('Koda mora imeti vsaj 12 znakov');return}
     var btn=$('button',el);btn.disabled=true;btn.textContent='Odpiram …';
