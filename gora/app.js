@@ -48,14 +48,29 @@ async function sync(){
   if(!sess)return; if(busy){again=true;return} busy=true;
   try{
     var remote=await getRow(sess.id), rdb=remote?await unseal(remote):{}, changed=merge(rdb);
+    if(await upgrade())changed=true;
     var need=Object.keys(DB).some(function(k){return !rdb[k]||DB[k].u>rdb[k].u});
     if(need) await putRow(sess.id,await seal(DB));
     lsS('g27-db',DB);lsS('g27-dirty',0);
-    await syncPhotos();
+    await syncPhotos();syncApps();
     setSync('Usklajeno '+new Date().toLocaleTimeString('sl',{hour:'2-digit',minute:'2-digit'}));
     if(changed&&!$('#dlg').open&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))render();
   }catch(e){console.warn('sync',e);setSync('Brez povezave. Shranjeno na tej napravi.');clearTimeout(timer);timer=setTimeout(sync,20000)}
   busy=false; if(again){again=false;schedule()}
+}
+/* novejši začetni podatki: zamenjajo samo vnose, ki jih Vid še ni spremenil, pri ostalih dopolnijo prazno */
+async function upgrade(){
+  var have=(DB.sv&&DB.sv.v)||1,S;if(have>=2||!window.SEED)return false;
+  try{S=await unseal(window.SEED)}catch(e){return false}
+  if(!S.sv||S.sv.v<=have)return false;
+  Object.keys(S).forEach(function(id){
+    var a=DB[id],b=S[id];if(!a||a.u<=1||id==='sv'){DB[id]=b;return}
+    if(a.del||b.t!=='goal')return;
+    ['due','when','desc','links'].forEach(function(k){if(!a[k]&&b[k])a[k]=b[k]});
+    if(!(a.steps||[]).some(function(i){return i.d||S.sv.old.indexOf(i.x)<0}))a.steps=b.steps;
+    a.u=Date.now();
+  });
+  return true;
 }
 /* slike: vsaka v svoji šifrirani vrstici, lokalno v IndexedDB */
 var idbP=null, urls={};
@@ -78,6 +93,39 @@ function shrink(file,max){
   return new Promise(function(res,rej){var img=new Image(),u=URL.createObjectURL(file);img.onload=function(){var s=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};img.onerror=rej;img.src=u});
 }
 
+/* ---------- Forma in Doma: samo branje ---------- */
+var APPS=lsG('g27-apps')||{},DOMA={url:'https://adkpuzngncaonxaprezr.supabase.co',key:'sb_publishable_HY9JmRHbC2Mfz7P899rM2Q_Ju3N0hDZ'};
+var FPLAN={1:'Zgornji A',2:'Spodnji A',3:'Kardio',4:'Zgornji B',5:'Nogomet',6:'Počitek',0:'Spodnji B'};
+function best(ws,name,day,idx){var b=null;ws.forEach(function(w){
+  var ids=w.ex?w.ex.filter(function(e){return e.name===name}).map(function(e){return e.id}):w.day===day?[idx]:[];
+  ids.forEach(function(i){((w.sets||{})[i]||[]).forEach(function(q){if(q&&q.done&&+q.reps>0&&+q.kg>0&&(!b||+q.kg>b.kg))b={kg:+q.kg,reps:+q.reps,d:w.d}})})});return b}
+async function readForma(){
+  var rows=await (await api('forma?select=id,data&or=(id.eq.profile,id.like.w-*)')).json(),p={},ws=[];
+  rows.forEach(function(r){if(r.id==='profile')p=r.data||{};else if(r.id.indexOf('w-')===0&&r.data)ws.push(r.data)});
+  var days={};ws.forEach(function(w){days[w.d]=1});(p.activities||[]).forEach(function(a){days[a.d]=1});
+  var kg=(p.weights||[]).filter(function(w){return w.kg}).sort(function(a,b){return a.d<b.d?-1:1}).pop();
+  APPS.forma={days:days,lift:ws.map(function(w){return w.d}),kg:kg?{kg:+kg.kg,d:kg.d}:null,bench:best(ws,'Barbell Bench Press','ZgA','1'),squat:best(ws,'Barbell Back Squat','SpA','0')};
+}
+async function readDoma(){
+  var get=function(q){return fetch(DOMA.url+'/rest/v1/items?select=id,data&'+q,{headers:{apikey:DOMA.key},cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})};
+  var a=await Promise.all([get('kind=eq.project'),get('id=like.p:*')]),done={};
+  a[1].forEach(function(r){if(r.data&&!r.data.deleted)done[r.id.slice(2)]=1});
+  APPS.doma=a[0].filter(function(r){return r.data&&!r.data.deleted&&!r.data.shopRun&&!done[r.id]&&(!r.data.owner||r.data.owner==='Vid')}).map(function(r){return {t:String(r.data.title||''),due:r.data.due||'',mine:r.data.owner==='Vid'}}).sort(function(x,y){return (y.mine-x.mine)||((x.due||'9')<(y.due||'9')?-1:1)});
+}
+/* najboljša dvignjena teža iz Forme gre v cilj, nikoli navzdol */
+function lift(id,b){
+  var g=DB[id];if(!b||!g||g.del||!g.num||b.kg<=(g.num.cur||0)||(g.log||[]).some(function(l){return l.f===b.d+'/'+b.kg}))return false;
+  var n=g.num,en={day:b.d,v:b.kg,p:n.cur,x:fmt(b.kg)+' kg × '+b.reps+', iz Forme',f:b.d+'/'+b.kg};
+  if(n.start==null){n.start=b.kg;en.s=1}n.cur=b.kg;(g.log=g.log||[]).unshift(en);put(g);return true;
+}
+async function syncApps(){
+  if(APPS.t&&Date.now()-APPS.t<6e4)return;APPS.t=Date.now();var was=JSON.stringify([APPS.forma,APPS.doma]);
+  await Promise.all([readForma().catch(function(e){console.info('Forma ni dosegljiva',e.message)}),readDoma().catch(function(e){console.info('Doma ni dosegljiva',e.message)})]);
+  lsS('g27-apps',APPS);
+  var ch=false;if(APPS.forma){ch=lift('g-bench',APPS.forma.bench);ch=lift('g-squat',APPS.forma.squat)||ch}
+  if((ch||JSON.stringify([APPS.forma,APPS.doma])!==was)&&!dlg.open&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render();
+}
+
 /* ---------- napredek ---------- */
 var BASE=1015,KRED=2515,TOP=2864; /* Aljažev dom v Vratih, Kredarica, Triglav */
 function clamp(n){return Math.max(0,Math.min(1,n))}
@@ -87,9 +135,22 @@ function prog(x){
   if(n){if(n.cur==null)return 0;if(n.cur>=n.target)return 1;var s=n.mode==='max'?(n.start||0):0;return clamp((n.cur-s)/(n.target-s||1))}
   var a=x.steps||[];return a.length?a.filter(function(i){return i.d}).length/a.length:0;
 }
+/* korak s številko (at) se odkljuka sam, ko je številka dosežena */
+function isDone(g,s){return !!(s.d||(s.at&&g.num&&(g.num.cur||0)>=s.at))}
+function nextStep(g){return (g.steps||[]).filter(function(i){return !isDone(g,i)}).sort(function(a,b){return (a.by||'9')<(b.by||'9')?-1:(a.by||'9')>(b.by||'9')?1:0})[0]}
+/* koliko je to na teden ali mesec, če hočeš priti do roka */
+function tempo(g){
+  var n=g.num;if(!n||!g.due||prog(g)>=1)return '';var from=ymd()<'2027-01-01'?'2027-01-01':ymd(),w=(new Date(g.due)-new Date(from))/6048e5;if(w<=0)return '';
+  if(n.cur==null)return n.mode==='max'?'Vpiši, koliko zmoreš zdaj, pa ti izračunam tempo.':'';
+  var left=n.target-n.cur;
+  if(n.unit==='€')return 'Do roka je to okoli '+fmt(Math.ceil(left/Math.max(1,w/4.35)/10)*10)+' € na mesec.';
+  if(n.mode==='sum')return 'Do roka je to '+fmt(Math.ceil(left/w*10)/10)+' '+n.unit+' na teden.';
+  if(n.unit==='kg'){var k=w/(left/2.5);return 'Manjka '+fmt(left)+' kg, to je 2,5 kg več na '+(k<1.5?'teden. To je zelo hitro, rok raje prestavi.':Math.floor(k)+' '+pl(Math.floor(k),['teden','tedna','tedne','tednov'])+'.')}
+  return 'Manjka '+fmt(left)+' '+n.unit+'.';
+}
 function overall(){var a=all('goal');return a.length?a.reduce(function(s,x){return s+prog(x)},0)/a.length:0}
-function checked(h,day){var c=DB['c-'+h+'-'+day];return !!(c&&!c.del)}
-function toggleHabit(h,day){var id='c-'+h+'-'+day;if(checked(h,day))del(id);else put({id:id,t:'check',h:h,day:day})}
+function checked(h,day){var c=DB['c-'+h+'-'+day];if(c)return !c.del;return h==='h-trening'&&!!(APPS.forma&&APPS.forma.days[day])}
+function toggleHabit(h,day){var id='c-'+h+'-'+day;if(checked(h,day)){DB[id]={id:id,t:'check',del:1,u:Date.now()};persist()}else put({id:id,t:'check',h:h,day:day})}
 function dayDone(day){return all('habit').filter(function(h){return checked(h.id,day)}).length}
 function streak(){var d=new Date(),n=0;if(!dayDone(ymd(d)))d=addD(d,-1);while(dayDone(ymd(d))){n++;d=addD(d,-1)}return n}
 function fmt(n){if(n==null)return '';var p=String(Math.round(n*10)/10).split('.');if(p[0].replace('-','').length>4)p[0]=p[0].replace(/\B(?=(\d{3})+$)/g,'.');return p.join(',')}
@@ -142,7 +203,7 @@ V.danes=function(){
   var mon=addD(now,-((now.getDay()+6)%7)),week=[0,1,2,3,4,5,6].map(function(i){return ymd(addD(mon,i))});
   var tasks=all('task').filter(function(t){return t.day===today||(t.day<today&&!t.done)}),st=streak();
   var goals=all('goal'),sav=goals.find(function(g){return g.num&&g.num.unit==='€'});
-  var due=goals.filter(function(g){return g.due&&prog(g)<1&&g!==sav}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,3);
+  var due=goals.filter(function(g){return prog(g)<1}).map(function(g){return {g:g,s:nextStep(g)}}).filter(function(q){return q.s&&q.s.by}).sort(function(a,b){return a.s.by<b.s.by?-1:a.s.by>b.s.by?1:0}).slice(0,3);
   var body=goals.filter(function(g){return g.num&&g!==sav});
   var s='<div class="home"><div class="hi"><h1>'+hello+', '+esc((DB.me&&DB.me.name)||'Vid')+'</h1><p>'+DNI[now.getDay()][0].toUpperCase()+DNI[now.getDay()].slice(1)+', '+now.getDate()+'. '+MES[now.getMonth()]+(to27>0?', še '+dni(to27)+' do 2027':'')+'</p></div>';
   s+='<div class="side l"><section class="glass"><div class="head"><h2>Navade</h2><button class="link" data-a="habits">Uredi</button></div><div class="hab"><span></span>'+['P','T','S','Č','P','S','N'].map(function(d,i){return '<span class="dn'+(week[i]===today?' now':'')+'">'+d+'</span>'}).join('')+
@@ -150,28 +211,39 @@ V.danes=function(){
     (st>1?'<p class="note">'+dni(st)+' zapored imaš vsaj eno navado.</p>':'')+'</section>';
   s+='<section class="glass"><h2>Danes naredim</h2>'+tasks.map(function(t){return taskRow(t,1)}).join('')+addForm('task','Kaj boš naredil?','data-day="'+today+'"')+'</section>';
   if(body.length)s+='<section class="glass"><h2>Telo</h2>'+body.map(function(g,i){var n=g.num;return '<button class="meas" data-a="open" data-id="'+g.id+'">'+stk(g.ic||'zastava',COL[(i+1)%COL.length])+'<span class="grow"><span class="mt"><b>'+esc(g.title)+'</b><em>'+(n.cur==null?'vpiši':fmt(n.cur)+' od '+fmt(n.target)+' '+esc(n.unit))+'</em></span>'+bar(prog(g),COL[(i+1)%COL.length])+'</span></button>'}).join('')+'</section>';
-  s+='</div><div class="side r">';
+  s+=appsCard(week,now)+'</div><div class="side r">';
   if(sav){var full=clamp((sav.num.cur||0)/sav.num.target)*10;
     s+='<section class="glass save"><button class="plain" data-a="open" data-id="'+sav.id+'"><h2>'+esc(sav.title)+'</h2><p class="sum"><b>'+fmt(sav.num.cur||0)+' €</b> od '+fmt(sav.num.target)+' €</p><span class="notes" role="img" aria-label="'+Math.round(full*10)+' odstotkov">'+[0,1,2,3,4,5,6,7,8,9].map(function(i){return '<i><u style="width:'+clamp(full-i)*100+'%"></u></i>'}).join('')+'</span></button>'+addForm('num','Znesek v €','data-id="'+sav.id+'" inputmode="decimal"','Prihrani')+'</section>'}
-  if(due.length)s+='<section class="glass"><h2>Najprej na vrsti</h2>'+due.map(function(g){var n=daysTo(g.due),nx=(g.steps||[]).find(function(i){return !i.d});return '<button class="due" data-a="open" data-id="'+g.id+'">'+goalPic(g,240)+'<span class="grow"><b>'+esc(g.title)+'</b><small>'+(nx?esc(nx.x):'do '+dat(g.due))+'</small></span><span class="cnt"><b>'+Math.abs(n)+'</b><small>'+(n<0?pl(n,['dan','dneva','dni','dni'])+' čez rok':pl(n,['dan','dneva','dni','dni']))+'</small></span></button>'}).join('')+'</section>';
+  if(due.length)s+='<section class="glass"><h2>Najprej na vrsti</h2>'+due.map(function(q){var n=daysTo(q.s.by);return '<button class="due" data-a="open" data-id="'+q.g.id+'">'+goalPic(q.g,240)+'<span class="grow"><b>'+esc(q.s.x)+'</b><small>'+esc(q.g.title)+'</small></span><span class="cnt'+(n<0?' late':'')+'"><b>'+Math.abs(n)+'</b><small>'+pl(n,['dan','dneva','dni','dni'])+(n<0?' čez':'')+'</small></span></button>'}).join('')+'</section>';
   return s+'</div></div>';
 };
+function appRow(ic,name,txt,url){return '<a class="app" href="'+url+'" target="_blank" rel="noopener">'+stk(ic)+'<span class="grow"><b>'+name+'</b><small>'+esc(txt)+'</small></span><i class="go" aria-hidden="true">›</i></a>'}
+function appsCard(week,now){
+  var f=APPS.forma,d=APPS.doma,n=f?f.lift.filter(function(x){return week.indexOf(x)>=0}).length:0;
+  return '<section class="glass"><h2>Moje aplikacije</h2>'+
+   appRow('utez','Forma','Danes: '+FPLAN[now.getDay()]+(f?'. Ta teden '+n+' od 4'+(f.kg?', '+fmt(f.kg.kg)+'\u00a0kg':''):''),'../')+
+   appRow('hisa','Doma',d?(d.length?d.slice(0,2).map(function(p){return p.t}).join(', ')+(d.length>2?' in še '+(d.length-2):''):'Ni odprtih projektov'):'Opravila in projekti','https://vidrupnik.github.io/doma/')+'</section>';
+}
 var GROUPS=[['cilj','Veliki cilji'],['telo','Telo'],['pot','Potovanja']];
+function sub(g){var q=prog(g)<1&&nextStep(g);return q?q.x:''}
 function state(g){var n=g.num;if(prog(g)>=1)return 'Doseženo';if(n)return n.cur==null?'Cilj '+fmt(n.target)+' '+n.unit:fmt(n.cur)+' od '+fmt(n.target)+' '+n.unit;var a=g.steps||[],d=a.filter(function(i){return i.d}).length;return a.length?d+' od '+a.length+' '+pl(a.length,['koraka','korakov','korakov','korakov']):''}
 V.cilji=function(){
   return '<div class="page-h"><h1>Cilji</h1><button class="btn" data-a="new">Nov cilj</button></div>'+GROUPS.map(function(gr){
     var a=all('goal').filter(function(g){return (g.gr||'cilj')===gr[0]});if(!a.length)return '';
-    return '<h2 class="gr">'+gr[1]+'</h2><div class="cards">'+a.map(function(g){return '<button class="gc" data-a="open" data-id="'+g.id+'">'+goalPic(g,700)+'<span class="cap"><b>'+esc(g.title)+'</b><small><span>'+esc(state(g))+'</span><span>'+(g.due?'do '+dat(g.due):esc(g.when||''))+'</span></small>'+bar(prog(g),g.c)+'</span></button>'}).join('')+'</div>'}).join('');
+    return '<h2 class="gr">'+gr[1]+'</h2><div class="cards">'+a.map(function(g){return '<button class="gc" data-a="open" data-id="'+g.id+'">'+goalPic(g,700)+'<span class="cap"><b>'+esc(g.title)+'</b><span class="nx">'+esc(sub(g))+'</span><small><span>'+esc(state(g))+'</span><span>'+(g.due?'do '+dat(g.due):esc(g.when||''))+'</span></small>'+bar(prog(g),g.c)+'</span></button>'}).join('')+'</div>'}).join('');
 };
+function stepsOn(k){var o=[];all('goal').forEach(function(g){(g.steps||[]).forEach(function(s,i){if(s.by===k)o.push({g:g,s:s,i:i})})});return o}
+function stepRow(g,i,inCal){var s=g.steps[i],d=isDone(g,s),late=!d&&s.by&&s.by<ymd();
+  return '<div class="task"><button class="chk'+(d?' on':'')+'" data-a="step" data-id="'+g.id+'" data-i="'+i+'"'+(inCal?' data-cal="1"':'')+' aria-label="Opravljeno" aria-pressed="'+d+'"></button><button class="grow stp'+(d?' done':'')+'" data-a="'+(inCal?'open':'step-edit')+'" data-id="'+g.id+'" data-i="'+i+'">'+esc(s.x)+(inCal?'<small>'+esc(g.title)+'</small>':'')+'</button>'+(s.by&&!inCal?'<small class="by'+(late?' late':'')+'">'+dat(s.by)+'</small>':'')+'</div>'}
 V.koledar=function(){
   var y=calM.getFullYear(),m=calM.getMonth(),lead=(new Date(y,m,1).getDay()+6)%7,start=addD(new Date(y,m,1),-lead),cells='';
   var weeks=Math.ceil((lead+new Date(y,m+1,0).getDate())/7),tasks=all('task'),goals=all('goal'),habits=all('habit');
-  for(var i=0;i<weeks*7;i++){var d=addD(start,i),k=ymd(d),t=tasks.filter(function(x){return x.day===k}),g=goals.filter(function(x){return x.due===k});
-    cells+='<button class="day'+(d.getMonth()!==m?' off':'')+(k===ymd()?' today':'')+(k===calSel?' sel':'')+'" data-a="day" data-id="'+k+'" aria-label="'+d.getDate()+'. '+MES[d.getMonth()]+'"><b>'+d.getDate()+'</b>'+g.map(function(x){return '<em class="rok">'+esc(x.title)+'</em>'}).join('')+t.slice(0,3).map(function(x){return '<em'+(x.done?' class="done"':'')+'>'+esc(x.title)+'</em>'}).join('')+'<span class="hd">'+habits.map(function(h,j){return checked(h.id,k)?'<i style="background:'+col(h,j)+'"></i>':''}).join('')+'</span></button>'}
+  for(var i=0;i<weeks*7;i++){var d=addD(start,i),k=ymd(d),t=tasks.filter(function(x){return x.day===k}),g=goals.filter(function(x){return x.due===k}),st=stepsOn(k).filter(function(q){return q.g.due!==k});
+    cells+='<button class="day'+(d.getMonth()!==m?' off':'')+(k===ymd()?' today':'')+(k===calSel?' sel':'')+'" data-a="day" data-id="'+k+'" aria-label="'+d.getDate()+'. '+MES[d.getMonth()]+'"><b>'+d.getDate()+'</b>'+g.map(function(x){return '<em class="rok">'+esc(x.title)+'</em>'}).join('')+st.slice(0,2).map(function(q){return '<em class="kor'+(isDone(q.g,q.s)?' done':'')+'" style="--c:'+(q.g.c||COL[0])+'">'+esc(q.s.x)+'</em>'}).join('')+t.slice(0,3).map(function(x){return '<em'+(x.done?' class="done"':'')+'>'+esc(x.title)+'</em>'}).join('')+(st.length>2?'<em class="vec">še '+(st.length-2)+'</em>':'')+'<span class="hd">'+habits.map(function(h,j){return checked(h.id,k)?'<i style="background:'+col(h,j)+'"></i>':''}).join('')+'</span></button>'}
   var sel=tasks.filter(function(x){return x.day===calSel}),sd=new Date(calSel+'T12:00'),gs=goals.filter(function(x){return x.due===calSel});
   return '<div class="page-h"><h1>'+MES[m][0].toUpperCase()+MES[m].slice(1)+' '+y+'</h1><div class="row noprint"><button class="ghost" data-a="month" data-id="-1" aria-label="Prejšnji mesec">‹</button><button class="ghost" data-a="month" data-id="0">Danes</button><button class="ghost" data-a="month" data-id="1" aria-label="Naslednji mesec">›</button><button class="ghost wide" data-a="print">Natisni</button></div></div>'+
   '<div class="calwrap"><section class="glass cal">'+['Pon','Tor','Sre','Čet','Pet','Sob','Ned'].map(function(x){return '<div class="dn">'+x+'</div>'}).join('')+cells+'</section>'+
-  '<section class="glass noprint"><h2>'+DNI[sd.getDay()][0].toUpperCase()+DNI[sd.getDay()].slice(1)+', '+sd.getDate()+'. '+MES[sd.getMonth()]+'</h2>'+gs.map(function(g){return '<button class="due" data-a="open" data-id="'+g.id+'">'+goalPic(g,240)+'<span class="grow"><b>'+esc(g.title)+'</b><small>Rok</small></span></button>'}).join('')+sel.map(function(t){return taskRow(t)}).join('')+addForm('task','Dodaj v ta dan','data-day="'+calSel+'"')+'</section></div>';
+  '<section class="glass noprint"><h2>'+DNI[sd.getDay()][0].toUpperCase()+DNI[sd.getDay()].slice(1)+', '+sd.getDate()+'. '+MES[sd.getMonth()]+'</h2>'+gs.map(function(g){return '<button class="due" data-a="open" data-id="'+g.id+'">'+goalPic(g,240)+'<span class="grow"><b>'+esc(g.title)+'</b><small>Rok</small></span></button>'}).join('')+stepsOn(calSel).map(function(q){return stepRow(q.g,q.i,1)}).join('')+sel.map(function(t){return taskRow(t)}).join('')+addForm('task','Dodaj v ta dan','data-day="'+calSel+'"')+'</section></div>';
 };
 
 /* ---------- vision board na gori ---------- */
@@ -238,12 +310,14 @@ function dhead(t){return '<div class="head"><h2>'+t+'</h2><button class="x" data
 function show(html){var y=dlg.open?dlg.scrollTop:0;dlg.innerHTML=html;if(!dlg.open)dlg.showModal();dlg.scrollTop=y;photos()}
 function picks(sel){return '<div class="picks">'+ART.kinds.map(function(k){return '<label title="'+ART.name(k)+'"><input type="radio" name="art" value="'+k+'"'+(k===sel?' checked':'')+'>'+ART.img(k,200,ART.name(k)).replace('<img','<img loading="lazy"')+'</label>'}).join('')+'</div>'}
 function stkPicks(sel){return '<div class="picks stk"><label title="Brez"><input type="radio" name="ic" value=""'+(sel?'':' checked')+'><span>brez</span></label>'+STK.kinds.map(function(k){return '<label title="'+STK.name(k)+'"><input type="radio" name="ic" value="'+k+'"'+(k===sel?' checked':'')+'><span>'+STK.svg(k)+'</span></label>'}).join('')+'</div>'}
-function openItem(id){
+function openItem(id,ed){
   var x=DB[id];if(!x||x.del)return;var n=x.num,pn=all('pin').find(function(v){return v.g===id&&!v.txt});
   show('<div class="cover">'+goalPic(x,900)+'<button class="x" data-a="close" aria-label="Zapri">×</button></div>'+
   '<input class="title" data-k="title" aria-label="Ime cilja" value="'+esc(x.title)+'">'+
-  (n?'<p class="sum"><b>'+(n.cur==null?'?':fmt(n.cur))+' '+esc(n.unit)+'</b> od '+fmt(n.target)+' '+esc(n.unit)+'</p>'+bar(prog(x))+addForm('num',n.mode==='max'?(n.cur==null?'Koliko zmoreš zdaj?':'Nov najboljši rezultat'):'Dodaj '+n.unit,'data-id="'+id+'"',n.mode==='max'?'Vpiši':'Dodaj'):'')+
-  ((x.steps||[]).length||!n?'<h3>Koraki</h3>'+(n?'':bar(prog(x))):'')+(x.steps||[]).map(function(s,i){return '<div class="task"><button class="chk'+(s.d?' on':'')+'" data-a="step" data-id="'+id+'" data-i="'+i+'" aria-label="Opravljeno" aria-pressed="'+!!s.d+'"></button><div class="grow'+(s.d?' done':'')+'">'+esc(s.x)+'</div><button class="x" data-a="step-del" data-id="'+id+'" data-i="'+i+'" aria-label="Izbriši korak">×</button></div>'}).join('')+(n?'':addForm('step','Nov korak','data-id="'+id+'"'))+
+  (n?'<p class="sum"><b>'+(n.cur==null?'?':fmt(n.cur))+' '+esc(n.unit)+'</b> od '+fmt(n.target)+' '+esc(n.unit)+'</p>':'')+(n||(x.steps||[]).length?bar(prog(x)):'')+(tempo(x)?'<p class="note">'+esc(tempo(x))+'</p>':'')+(n?addForm('num',n.mode==='max'?(n.cur==null?'Koliko zmoreš zdaj?':'Nov najboljši rezultat'):'Dodaj '+n.unit,'data-id="'+id+'"',n.mode==='max'?'Vpiši':'Dodaj'):'')+
+  (x.desc?'<p class="why">'+esc(x.desc)+'</p>':'')+
+  ((x.links||[]).length?'<div class="row wrap links">'+x.links.map(function(l){return '<a class="ghost" href="'+esc(l[1])+'" target="_blank" rel="noopener">'+esc(l[0])+'</a>'}).join('')+'</div>':'')+
+  '<h3>Pot do cilja</h3>'+(x.steps||[]).map(function(s,i){return i===ed?'<form class="sed" data-f="step-save" data-id="'+id+'" data-i="'+i+'"><input name="v" aria-label="Korak" value="'+esc(s.x)+'" required><div class="row"><input type="date" name="by" aria-label="Rok koraka" value="'+esc(s.by)+'"><button class="btn">Shrani</button><button type="button" class="ghost danger" data-a="step-del" data-id="'+id+'" data-i="'+i+'">Izbriši</button></div></form>':stepRow(x,i)}).join('')+addForm('step','Nov korak','data-id="'+id+'"')+
   '<h3>Dnevnik</h3>'+addForm('log','Kaj si naredil?','data-id="'+id+'"','Zapiši')+(x.log||[]).slice(0,30).map(function(l,i){return '<div class="task"><small>'+dat(l.day)+'</small><div class="grow">'+esc(l.x)+'</div>'+(l.v!=null&&i===0?'<button class="link" data-a="undo" data-id="'+id+'">Razveljavi</button>':'')+'</div>'}).join('')+
   '<h3>Podrobnosti</h3><div class="two"><label>Rok<input type="date" data-k="due" value="'+esc(x.due)+'"></label><label>Skupina<select data-k="gr">'+GROUPS.map(function(g){return '<option value="'+g[0]+'"'+(g[0]===(x.gr||'cilj')?' selected':'')+'>'+g[1]+'</option>'}).join('')+'</select></label>'+
   '<label>Meri se v številkah<input data-n="target" inputmode="decimal" placeholder="npr. 100" value="'+(n?fmt(n.target):'')+'"></label><label>Enota<input data-n="unit" placeholder="kg, km, €" value="'+esc(n&&n.unit)+'"></label></div><label>Opomba<textarea data-k="desc">'+esc(x.desc)+'</textarea></label><h3>Ikona</h3>'+stkPicks(x.ic)+'<h3>Slika</h3>'+picks(x.art)+
@@ -308,7 +382,8 @@ document.addEventListener('click',function(e){
   else if(a==='del')del(id);
   else if(a==='habit-del'){if(!confirm('Izbrišem to navado?'))return;del(id);habitsDlg()}
   else if(a==='new'){var n={id:newId('goal'),t:'goal',title:'Nov cilj',gr:'cilj',steps:[],log:[],art:'pot',o:Date.now()};put(n);render();openItem(n.id);$('.title',dlg).select();return}
-  else if(a==='step'){var i=+b.dataset.i;x.steps[i].d=!x.steps[i].d;put(x);openItem(id)}
+  else if(a==='step-edit'){openItem(id,+b.dataset.i);return}
+  else if(a==='step'){var i=+b.dataset.i,q=x.steps[i];if(q.at&&!q.d&&isDone(x,q)){toast('Odkljukano po številki');return}q.d=!q.d;put(x);if(!b.dataset.cal)openItem(id)}
   else if(a==='step-del'){x.steps.splice(+b.dataset.i,1);put(x);openItem(id)}
   else if(a==='undo'){var l=x.log.shift();x.num.cur=l.p==null?null:l.p;if(l.p==null&&x.num.mode==='max'&&l.s)x.num.start=null;put(x);openItem(id)}
   else if(a==='move'){var list=all('pin'),k=list.findIndex(function(v){return v.id===id}),o=list[k+ +b.dataset.i];if(!o)return;list[k]=o;list[k+ +b.dataset.i]=x;list.forEach(function(v,j){if(v.o!==j+1){v.o=j+1;put(v)}})}
@@ -317,7 +392,7 @@ document.addEventListener('click',function(e){
   else if(a==='day')calSel=id;
   else if(a==='poster'){b.disabled=true;poster(id).catch(function(err){console.warn(err);toast('Slike ni uspelo narediti. Preveri povezavo.')}).then(function(){b.disabled=false});return}
   else if(a==='export'){var blob=new Blob([JSON.stringify(DB)],{type:'application/json'}),q=document.createElement('a');q.href=URL.createObjectURL(blob);q.download='2027-'+ymd()+'.json';q.click();return}
-  else if(a==='logout'){if(!confirm('Odjava s te naprave? Za vrnitev rabiš svojo kodo.'))return;['g27-db','g27-sess','g27-dirty','g27-up'].forEach(function(k){localStorage.removeItem(k)});indexedDB.deleteDatabase('g27');location.reload();return}
+  else if(a==='logout'){if(!confirm('Odjava s te naprave? Za vrnitev rabiš svojo kodo.'))return;['g27-db','g27-sess','g27-dirty','g27-up','g27-apps'].forEach(function(k){localStorage.removeItem(k)});indexedDB.deleteDatabase('g27');location.reload();return}
   render();
 });
 document.addEventListener('submit',async function(e){
@@ -335,6 +410,7 @@ document.addEventListener('submit',async function(e){
   if(k==='task')put({id:newId('task'),t:'task',title:t,day:f.dataset.day,o:Date.now()});
   else if(k==='habit'){var n=all('habit').length;put({id:newId('habit'),t:'habit',title:t,c:COL[n%COL.length],o:Date.now()});habitsDlg()}
   else if(k==='step'){(x.steps=x.steps||[]).push({x:t});put(x);openItem(x.id)}
+  else if(k==='step-save'){var sp=x.steps[+f.dataset.i];sp.x=t;if(f.by.value)sp.by=f.by.value;else delete sp.by;put(x);openItem(x.id)}
   else if(k==='log'){(x.log=x.log||[]).unshift({x:t,day:ymd()});put(x);openItem(x.id)}
   else if(k==='num'){
     var w=val(t),m=x.num;if(w==null){toast('Vpiši številko');return}
