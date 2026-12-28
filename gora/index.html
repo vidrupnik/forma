@@ -3,22 +3,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Vrh 2027</title>
-<meta name="theme-color" content="#173026">
+<title>2027</title>
+<meta name="theme-color" content="#4d7fae">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Vrh 2027">
+<meta name="apple-mobile-web-app-title" content="2027">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<div id="lock" hidden></div>
-<div id="app" hidden>
-  <nav id="nav"></nav>
-  <main id="main"></main>
+<div id="scene" aria-hidden="true">
+  <img id="sc-dan" crossorigin="anonymous" alt=""><img id="sc-noc" crossorigin="anonymous" alt="">
+  <svg id="route" viewBox="0 0 1500 1000" preserveAspectRatio="xMidYMid slice"><path class="all"/><path class="did"/><circle class="halo" r="26"/><circle class="me" r="11"/></svg>
+  <div class="veil"></div><p id="here"></p>
 </div>
+<div id="lock" hidden></div>
+<div id="app" hidden><header id="nav"></header><main id="main"></main></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
-<script src="config.js"></script><script src="art.js"></script><script src="seed.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="art.js"></script><script src="stickers.js"></script><script src="seed.js"></script><script src="app.js"></script>
 </body></html>
