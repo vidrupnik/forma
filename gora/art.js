@@ -25,6 +25,7 @@ var P={
  tek:['1676782778930-11b311ec5134','Pot v hribe','40% 60%'],
  tek2:['1601920791548-bd0a29f848c4','Cesta','50% 55%'],
  superge:['1761423213844-1f95c693be95','Cesta zvečer','50% 60%'],
+ hrana:['1666819691666-4be36926335e','Meal prep','50% 50%'],
  vrt:['1761637824276-a75efae3adcf','Tlakovci in vrt','50% 55%'],
  nadstresek:['1696846912293-9a8013e17403','Nadstrešek','50% 50%'],
  omara:['1784651858840-0f077fad4e1e','Omara','60% 50%'],

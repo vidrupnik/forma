@@ -18,6 +18,7 @@ var D={
  diploma:['Certifikat','<path d="M33 44H11c-3 0-5-2-5-5V14c0-3 2-5 5-5h42c3 0 5 2 5 5v14M16 20h26M16 29h14"/><circle cx="46" cy="38" r="8"/><path d="M41 45v13l5-4 5 4V45"/>'],
  sonce:['Sonce','<path d="M32 4v7M32 53v7M4 32h7M53 32h7M12 12l5 5M47 47l5 5M12 52l5-5M47 17l5-5"/><circle cx="32" cy="32" r="12"/>'],
  avto:['Avto','<path d="M11 42H6V32c0-3 2-5 5-5l6-1 6-10c1-2 3-3 5-3h12c3 0 5 1 6 3l5 11c4 1 7 3 7 7v8h-5M25 42h14M18 26h33"/><circle cx="18" cy="43" r="7"/><circle cx="46" cy="43" r="7"/>'],
+ jabolko:['Hrana','<path d="M32 21c-5-4-20-5-21 13-1 13 9 23 15 23 3 0 4-2 6-2s3 2 6 2c6 0 16-10 15-23-1-18-16-17-21-13zM32 21c0-7 3-12 9-14"/>'],
  hisa:['Hiša','<path d="M7 31L32 9l25 22M14 27v28h36V27M26 55V39h12v16"/>'],
  zastava:['Zastava','<path d="M14 58V7M14 9c11-5 19 6 36 0l-7 12 7 12c-17 6-25-5-36 0"/>']
 };

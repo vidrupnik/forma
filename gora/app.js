@@ -60,12 +60,15 @@ async function sync(){
 }
 /* novejši začetni podatki: zamenjajo samo vnose, ki jih Vid še ni spremenil, pri ostalih dopolnijo prazno */
 async function upgrade(){
-  var have=(DB.sv&&DB.sv.v)||1,S;if(have>=2||!window.SEED)return false;
+  var have=(DB.sv&&DB.sv.v)||1,S;if(have>=3||!window.SEED)return false;
   try{S=await unseal(window.SEED)}catch(e){return false}
   if(!S.sv||S.sv.v<=have)return false;
   Object.keys(S).forEach(function(id){
-    var a=DB[id],b=S[id];if(!a||a.u<=1||id==='sv'){DB[id]=b;return}
-    if(a.del||b.t!=='goal')return;
+    var a=DB[id],b=S[id],must=S.sv.force[id];if(!a||a.u<b.u&&a.u<=2||id==='sv'){DB[id]=b;return}
+    if(a.del)return;
+    /* cilj, ki ga je Vid sam zamenjal: novo ime in številka, vpisano ostane */
+    if(must){must.forEach(function(k){a[k]=b[k]});if(b.num)a.num=Object.assign({},b.num,{cur:(a.num&&a.num.cur)||0});a.u=Date.now();return}
+    if(b.t!=='goal'||have>=2||a.u<=b.u)return;
     ['due','when','desc','links'].forEach(function(k){if(!a[k]&&b[k])a[k]=b[k]});
     if(!(a.steps||[]).some(function(i){return i.d||S.sv.old.indexOf(i.x)<0}))a.steps=b.steps;
     a.u=Date.now();
@@ -260,7 +263,7 @@ function collage(items,X,Y,W,H,gap){
   return out;
 }
 /* mere in barve so iste na strani, plakatu in ozadjih */
-var BG={rumena:'#d9a441',koralna:'#b9532b',modra:'#1d4569',zelena:'#1f5346',bela:'#eeece4'};
+var BG={rumena:'#d9a441',koralna:'#b9532b',modra:'#1d4569',zelena:'#1f5346',bela:'#e8dfcc'};
 function inkOn(bg){return bg==='rumena'||bg==='bela'||!BG[bg]?'#14212c':'#ffffff'}
 function hash(s){var h=7;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%9973;return h}
 function dress(q,k){
