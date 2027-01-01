@@ -2,7 +2,7 @@
 "use strict";
 /* ---------- profil (Vid / Brina) ---------- */
 var WHO=null; try{WHO=localStorage.getItem("forma-who"); if(!WHO&&localStorage.getItem("vf-state")){WHO="vid";localStorage.setItem("forma-who","vid")}}catch(e){}
-var IS_B=WHO==="brina", PFX=IS_B?"b.":"", BR=window.BRINA;
+var IS_B=WHO==="brina", PFX=IS_B?"b.":"", BR=window.BRINA, V75=window.VID75;
 /* ---------- program data ---------- */
 var START = {d:"2026-11-24", kg:115};
 var ORDER, PLAN, LEVELS, REWARDS, MEALS, BADGES;
@@ -126,6 +126,20 @@ if(IS_B){
   LEVELS=[[0,"Rekrutka"],[1500,"Redna"],[4000,"Železna"],[8000,"Zver"],[14000,"Stroj"],[22000,"Titanka"],[32000,"Legenda"],[45000,"Boginja fitnesa"]];
   BADGES=BADGES.filter(function(b){return b[0]!=="rehab"&&b[0]!=="foot"});
 }
+/* Vid: program za 75 Hard (vid.js). Stari DAYS ostanejo, ker se nanje sklicujejo že shranjeni treningi. */
+if(!IS_B){
+  PLAN=V75.PLAN; ORDER=V75.ORDER.filter(function(k){return k!=="V_UV"||ymd()<=V75.UV_UNTIL});
+  Object.assign(CORE,V75.CORE); Object.assign(IMG,V75.IMG); Object.assign(HOW,V75.HOW);
+}
+function planFor(d){return !IS_B&&ymd(d)===V75.FROM?"V_UV":PLAN[d.getDay()]}
+function block75(d){var k=ymd(d);return V75.BLOCKS.filter(function(b){return k<=b.to})[0]}
+function day75(d){var n=Math.round((parse(ymd(d))-parse(V75.FROM))/864e5)+1;return !IS_B&&n>=1&&n<=V75.DAYS_N?n:0}
+function legLevel(){return S.profile.rehabDone||S.profile.rehabPhase>=4?3:S.profile.rehabPhase===3?2:1}
+function v75Def(day){var D=V75.DAYS[day],B=block75(new Date()),L=D.ex||D["v"+legLevel()],seen={};
+  return {name:D.name,sub:D.sub,short:D.short,big:D.big,lower:!!D.lower,warm:D.warm,fin:!D.fixed&&B.fin||D.fin,block:D.fixed?null:B,ex:L.map(function(e){
+    var h=HOW[e.n],sets=B.cap&&!D.fixed?Math.min(e.s,B.cap):e.s,second=!!(e.p&&seen[e.p]); if(e.p)seen[e.p]=1;
+    return {id:e.n,name:e.n,sets:sets,reps:B.heavy&&e.r3||e.r,bw:!!e.bw,unit:e.u||"",core:!!CORE[e.n],img:IMG[e.n],how:h&&h[0],yt:h&&h[1],pair:e.p||"",alt:e.alt||"",warn:e.w||"",
+      rest:e.p?(second?60:0):e.rest}})}}
 BADGES.forEach(function(b){if(b[0]==="prot7")b[1]=String(PROT)});
 /* Enoten opis treninga: {name, sub, short, lower, ex:[{id,name,sets,reps,bw,unit,core,img,how,yt,link,note,g,lib}]}.
    Vid: id vaje = njen položaj (kot prej). Brina: id = uid iz njene rutine, ki jo lahko ureja. */
@@ -133,6 +147,7 @@ function vidEx(e,i){var h=HOW[e[0]];return {id:String(i),name:e[0],sets:e[1],rep
 function libEx(id){return (BR&&BR.byId[id])||(S.profile.custom||{})[id]||null}
 function routineList(day){var r=S.profile.routine&&S.profile.routine[day];if(r)return r;var b=BR.DAYS[day];return b?b.ex.map(function(x){return {uid:x.lib,lib:x.lib,sets:x.sets,reps:x.reps}}):[]}
 function dayDef(day){
+  if(!IS_B&&V75.DAYS[day]) return v75Def(day);
   if(!IS_B){var D=DAYS[day];if(!D)return null;return {name:D.name,sub:D.sub,lower:!!D.lower,short:D.name.replace("Zgornji","Zg").replace("Spodnji","Sp"),ex:D.ex.map(vidEx)}}
   var B=BR.DAYS[day]; if(!B) return null;
   return {name:B.name,sub:B.sub,short:B.short,lower:false,ex:routineList(day).map(function(it){var L=libEx(it.lib)||{name:it.name||"Vaja",cat:"moje"};
@@ -144,7 +159,7 @@ function wDef(w){var D=dayDef(w.day); if(w.ex) return {name:(D&&D.name)||w.name|
 /* ---------- state ---------- */
 var S={profile:emptyProfile(),workouts:{}};
 var draft={};           // day -> {exIdx:[{kg,reps,done}]}
-var curDay=PLAN[new Date().getDay()]; if(ORDER.indexOf(curDay)<0) curDay=ORDER[0];
+var curDay=planFor(new Date()); if(ORDER.indexOf(curDay)<0) curDay=ORDER[0];
 var calMonth=new Date(); calMonth.setDate(1);
 var foodMode="t", pendingDel=null;
 
@@ -341,16 +356,15 @@ function dayMarks(d){
 function dotsHtml(m){return '<span class="dots">'+(m.gym?'<i class="dot d-gym"></i>':'')+(m.rehab?'<i class="dot d-rehab"></i>':'')+(m.cardio?'<i class="dot d-cardio"></i>':'')+(m.foot?'<i class="dot d-foot"></i>':'')+'</span>'}
 
 function renderToday(st){
-  var plan=PLAN[new Date().getDay()], P=S.profile, h="";
-  var dec=new Date()<new Date(2027,0,1);
-  var dname=WD[new Date().getDay()]+", "+fmtD(ymd());
+  var plan=planFor(new Date()), n75=day75(new Date()), P=S.profile, h="";
+  var dname=WD[new Date().getDay()]+", "+fmtD(ymd())+(n75?" · 75 Hard, dan "+n75+"/"+V75.DAYS_N:"");
   var m=dayMarks(ymd());
   var D=dayDef(plan);
   if(D){
     h+='<span class="label">'+esc(dname)+' · danes na sporedu</span><h2>'+D.name+' <span style="font-weight:500">('+D.sub+')</span></h2>';
     if(IS_B){h+='<p class="small">'+D.ex.slice(0,3).map(function(e){return esc(e.name)}).join(" · ")+(D.ex.length>3?' …':'')+'</p>'}
-    else if(D.lower&&!P.rehabDone){h+='<p class="small">Dokler stegenska ni v redu, spodnji del sledi rehab fazi '+P.rehabPhase+'. Naredi rehab, nato samo vaje, ki ne bolijo.</p>'}
-    else if(dec&&!D.lower){h+='<p class="small">Zgornji del lahko treniraš polno že decembra. Doma: zgibi, dipsi in sklece z nahrbtnikom.</p>'}
+    else if(D.lower&&!P.rehabDone){h+='<p class="small">Približno 1 uro. Vaje so prilagojene tvoji rehab fazi ('+P.rehabPhase+'). Bolečina zadaj največ 3/10.</p>'}
+    else {h+='<p class="small">Približno 1 uro: '+D.ex.slice(0,3).map(function(e){return esc(e.name)}).join(" · ")+' …</p>'}
     h+='<div class="row">'+(m.gym?'<span class="chip green">Opravljeno</span>':'<button class="btn primary" data-start="'+plan+'">Začni trening</button>')+(D.lower&&!P.rehabDone?'<button class="btn ghost" data-go="rehab">Rehab</button>':'')+'</div>';
   } else if(plan==="cardio"){
     h+='<span class="label">'+esc(dname)+'</span><h2>Kardio cona 2</h2><p class="small">35–45 min hoje v klanec, kolesa ali veslanja. Lahko govoriš v celih stavkih.</p>';
@@ -361,16 +375,16 @@ function renderToday(st){
   } else {
     h+='<span class="label">'+esc(dname)+'</span><h2>Počitek</h2><p class="small">'+(IS_B?'Sprehod z Vidom ali prijateljicami':'Sprehod s punco ali prijatelji')+' šteje za korake. Jutri spet.</p>';
   }
-  var big=D?(IS_B?(plan==="BZ"?"Z":plan.replace("B","")):plan.replace("Zg","Z").replace("Sp","S")):plan==="cardio"?"Z2":plan==="football"?"90'":"ZZZ";
+  var big=D?(IS_B?(plan==="BZ"?"Z":plan.replace("B","")):D.big):plan==="cardio"?"Z2":plan==="football"?"90'":"ZZZ";
   var xp=D?(D.ex.reduce(function(s,e){return s+(+e.sets||0)},0)*5+100):plan==="cardio"?40:plan==="football"?30:0;
   if(xp) h=h.replace('</h2>','</h2><span class="xpchip num">do +'+xp+' XP</span>');
   $("todayCard").setAttribute("data-big",big);
   $("todayCard").innerHTML=h;
-  $("kStreak").textContent=st.streak; $("kStreakBox").classList.toggle("hot",st.streak>0); $("kWeek").textContent=st.weekCount+"/4"; $("kTotal").textContent=st.trainings;
+  $("kStreak").textContent=st.streak; $("kStreakBox").classList.toggle("hot",st.streak>0); $("kWeek").textContent=st.weekCount+(IS_B?"/4":"/5"); $("kTotal").textContent=st.trainings;
   // week strip
   var mon=monday(new Date()), ws="";
-  for(var i=0;i<7;i++){var d=new Date(mon);d.setDate(mon.getDate()+i);var k=ymd(d);var p=PLAN[d.getDay()];
-    var dd=dayDef(p); var lab=dd?dd.short:(p==="cardio"?"Kardio":p==="football"?"Nogomet":"Počitek");
+  for(var i=0;i<7;i++){var d=new Date(mon);d.setDate(mon.getDate()+i);var k=ymd(d);var p=!IS_B&&k<V75.FROM?null:planFor(d);
+    var dd=dayDef(p); var lab=dd?dd.short:(p==="cardio"?"Kardio":p==="football"?"Nogomet":p?"Počitek":"");
     ws+='<div class="wd'+(k===ymd()?' is-today':'')+'"><span>'+WD[d.getDay()]+'</span><b class="num">'+d.getDate()+'</b>'+dotsHtml(dayMarks(k))+'<span style="font-size:10px">'+lab+'</span></div>'}
   $("weekStrip").innerHTML=ws;
   var sun=new Date(mon);sun.setDate(mon.getDate()+6);$("weekRange").textContent=fmtD(ymd(mon))+" – "+fmtD(ymd(sun));
@@ -385,9 +399,8 @@ function renderToday(st){
 
 function lastFor(day){
   var l=Object.values(S.workouts).filter(function(w){return w.day===day}).sort(function(a,b){return b.ts-a.ts});return l[0]||null}
-/* zadnje serije za isto vajo: pri Brini po imenu vaje (tudi če je v drugem dnevu ali je zamenjala vrstni red) */
+/* zadnje serije za isto vajo: po imenu vaje (tudi če je v drugem dnevu ali je zamenjala vrstni red) */
 function lastSets(day,e){
-  if(!IS_B){var l=lastFor(day);return (l&&l.sets&&l.sets[e.id])||[]}
   var ws=Object.values(S.workouts).sort(function(a,b){return b.ts-a.ts});
   for(var i=0;i<ws.length;i++){var w=ws[i],def=wDef(w);if(!def)continue;
     for(var j=0;j<def.ex.length;j++){var x=def.ex[j];if(x.name===e.name){var ss=(w.sets&&w.sets[x.id])||[];if(ss.some(function(s){return s&&s.done}))return ss}}}
@@ -401,21 +414,26 @@ function renderTraining(st){
   $("daySeg").innerHTML=sh;
   var D=dayDef(curDay), last=lastFor(curDay), dr=draft[curDay]||{};
   var intro='<div class="row between"><h2>'+esc(D.name)+' <span class="muted" style="font-weight:500">· '+esc(D.sub)+'</span></h2>'+(IS_B?'<button class="btn sm '+(editMode?'primary':'ghost')+'" id="editBtn">'+(editMode?'Končano':'Uredi')+'</button>':'')+'</div>';
+  if(D.warm) intro+='<p class="small"><b>Približno 1 ura.</b> '+esc(D.warm)+'</p>';
+  if(D.block) intro+='<p class="small"><b>'+esc(D.block.t)+'.</b> '+esc(D.lower&&!S.profile.rehabDone&&D.block.heavy?'Pri nogah težo dodajaj samo, če zadaj ne boli.':D.block.txt)+'</p>';
+  if(D.ex.some(function(e){return e.pair})) intro+='<p class="small muted">Vaji z isto oznako »Par« delaš izmenično: serija prve, takoj serija druge, nato 60 s počitka.</p>';
   if(last) intro+='<p class="small muted">Zadnjič: '+fmtD(last.d)+'. Številke v sivem so tvoje zadnje vrednosti.</p>';
-  else intro+='<p class="small muted">Prvič? Začni s težo, pri kateri ti ostaneta 2–3 ponovitvi v rezervi.</p>';
+  else if(!D.block) intro+='<p class="small muted">Prvič? Začni s težo, pri kateri ti ostaneta 2–3 ponovitvi v rezervi.</p>';
   if(IS_B&&editMode) intro+='<div class="note small">Urejaš rutino: premikaj vaje, zamenjaj jih z drugimi iz knjižnice, spremeni serije in ponovitve ali dodaj svojo vajo.</div>';
-  if(!IS_B&&D.lower&&!S.profile.rehabDone) intro+='<div class="note small">Rehab faza '+S.profile.rehabPhase+': RDL, Nordic in mrtvi dvig delaj samo, če bolečina ostane do 3/10. Sicer jih preskoči.</div>';
+  if(!IS_B&&D.lower&&!S.profile.rehabDone) intro+='<div class="note small"><b>Zadnja stegenska, rehab faza '+S.profile.rehabPhase+'.</b> '+(legLevel()===1?'Brez mrtvega dviga, Nordica in globokega počepa. ':'')+'Bolečina največ 3/10. Če je več ali je naslednje jutro slabše, vajo izpusti. Ko v zavihku Rehab preideš v višjo fazo, se vaje za noge zamenjajo same.</div>';
   $("dayIntro").innerHTML=intro;
   var h="";
   D.ex.forEach(function(e,i){
     var sets=dr[e.id]||[]; var ls=lastSets(curDay,e);
     var allDone=sets.length>=e.sets&&sets.slice(0,e.sets).every(function(s){return s&&s.done});
-    h+='<div class="ex'+(allDone?' done':'')+'"><div class="ex-top">'+exThumb(e)+'<div class="ex-head"><span class="ex-name">'+esc(e.name)+(e.core?' <span class="chip core">Core</span>':'')+(e.custom?' <span class="chip">Moja</span>':'')+'</span><span class="ex-target num">'+e.sets+' × '+esc(e.reps)+'</span>'+(IS_B&&e.g?'<span class="gchips">'+gChips(e.g)+'</span>':'')+'</div></div>';
+    h+='<div class="ex'+(allDone?' done':'')+'"><div class="ex-top">'+exThumb(e)+'<div class="ex-head"><span class="ex-name">'+esc(e.name)+(e.core?' <span class="chip core">Core</span>':'')+(e.pair?' <span class="chip gold">Par '+e.pair+'</span>':'')+(e.custom?' <span class="chip">Moja</span>':'')+'</span><span class="ex-target num">'+e.sets+' × '+esc(e.reps)+'</span>'+(IS_B&&e.g?'<span class="gchips">'+gChips(e.g)+'</span>':'')+'</div></div>';
     if(IS_B&&editMode){
       h+='<div class="edit-row"><label>Serije<input type="number" inputmode="numeric" min="1" max="10" data-rsets="'+esc(e.id)+'" value="'+e.sets+'"></label><label>Ponovitve<input data-rreps="'+esc(e.id)+'" value="'+esc(e.reps)+'"></label></div>'+
         '<div class="edit-btns"><button class="btn sm ghost" data-mv="-1" data-uid="'+esc(e.id)+'" aria-label="Premakni gor"'+(i===0?' disabled':'')+'>↑</button><button class="btn sm ghost" data-mv="1" data-uid="'+esc(e.id)+'" aria-label="Premakni dol"'+(i===D.ex.length-1?' disabled':'')+'>↓</button><button class="btn sm ghost" data-swap="'+esc(e.id)+'">Zamenjaj</button><button class="btn sm ghost" data-rm="'+esc(e.id)+'">'+(pendingRm===e.id?'Res odstranim?':'Odstrani')+'</button></div></div>';
       return;
     }
+    if(e.warn) h+='<div class="small"><b>'+esc(e.warn)+'</b></div>';
+    if(e.alt) h+='<div class="small muted">Če ne gre: '+esc(e.alt)+'</div>';
     h+=howHtml(e);
     if(ls.length&&ls.some(function(s){return s&&s.done})){h+='<div class="small muted num">Zadnjič: '+ls.filter(function(s){return s&&s.done}).map(function(s){return (s.kg||0)+' kg × '+(s.reps||0)}).join(", ")+'</div>'}
     h+='<div class="set-head"><span>#</span><span>'+(e.bw?'+kg':'kg')+'</span><span>'+(e.unit==="s"?'sek':'pon.')+'</span><span>✓</span></div><div class="sets">';
@@ -427,6 +445,7 @@ function renderTraining(st){
     h+='</div></div>';
   });
   if(IS_B) h+='<button class="btn ghost block" data-addto="'+curDay+'">+ Dodaj vajo v ta trening</button>';
+  if(D.fin) h+='<div class="note good small">'+esc(D.fin)+'</div>';
   $("exList").innerHTML=h;
   $("finishBtns").hidden=IS_B&&editMode;
 }
@@ -663,7 +682,7 @@ document.addEventListener("click",function(ev){
     var cur=(draft[curDay]&&draft[curDay][ex]&&draft[curDay][ex][si])||{};
     var was=!!cur.done;
     if(!was){ if(kg.value==="")kg.value=kg.placeholder; if(rp.value==="")rp.value=rp.placeholder; setVal(ex,si,"kg",kg.value); setVal(ex,si,"reps",rp.value); }
-    setVal(ex,si,"done",!was); b.classList.toggle("on",!was); var exEl=b.closest(".ex"); if(exEl){var all=exEl.querySelectorAll(".tick");exEl.classList.toggle("done",Array.prototype.every.call(all,function(x){return x.classList.contains("on")}))} if(!was){var ce=dayDef(curDay).ex.filter(function(x){return x.id===ex})[0];startTimer(ce&&ce.sets>=4?150:90)} return}
+    setVal(ex,si,"done",!was); b.classList.toggle("on",!was); var exEl=b.closest(".ex"); if(exEl){var all=exEl.querySelectorAll(".tick");exEl.classList.toggle("done",Array.prototype.every.call(all,function(x){return x.classList.contains("on")}))} if(!was){var ce=dayDef(curDay).ex.filter(function(x){return x.id===ex})[0];var rs=ce&&ce.rest!=null?ce.rest:(ce&&ce.sets>=4?150:90);if(rs)startTimer(rs)} return}
   if(b.id==="finishBtn"){finishWorkout();return}
   if(b.id==="discardBtn"){if(b.dataset.sure){delete draft[curDay];saveDraft();renderTraining(stats());b.textContent="Počisti vnose";delete b.dataset.sure}else{b.dataset.sure="1";b.textContent="Res počistim? Tapni še enkrat"}return}
   if(d.phase){S.profile.rehabPhase=+d.phase;saveProfile();renderRehab();renderToday(stats());return}
